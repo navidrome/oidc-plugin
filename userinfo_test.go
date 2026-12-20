@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/rsa"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -30,13 +32,13 @@ func TestCallbackUserInfo(t *testing.T) {
 	}{
 		{
 			name:     "claims only in userinfo",
-			userInfo: `{"sub":"u1","preferred_username":"alice","name":"Alice","email":"alice@example.com"}`,
+			userInfo: `{"sub":"user-1","preferred_username":"alice","name":"Alice","email":"alice@example.com"}`,
 			want:     auth.AuthCallbackResponse{Username: "alice", Name: "Alice", Email: "alice@example.com"},
 		},
 		{
 			name:     "userinfo wins, the ID token fills the gaps",
 			idToken:  map[string]any{"preferred_username": "old", "email": "alice@example.com"},
-			userInfo: `{"sub":"u1","preferred_username":"alice"}`,
+			userInfo: `{"sub":"user-1","preferred_username":"alice"}`,
 			want:     auth.AuthCallbackResponse{Username: "alice", Email: "alice@example.com"},
 		},
 		{
@@ -48,7 +50,7 @@ func TestCallbackUserInfo(t *testing.T) {
 		{
 			name:     "other subject",
 			idToken:  map[string]any{"preferred_username": "alice"},
-			userInfo: `{"sub":"u2","preferred_username":"bob"}`,
+			userInfo: `{"sub":"user-2","preferred_username":"bob"}`,
 			wantErr:  "subject",
 		},
 		{
@@ -65,7 +67,7 @@ func TestCallbackUserInfo(t *testing.T) {
 		},
 		{
 			name:     "no username in either",
-			userInfo: `{"sub":"u1"}`,
+			userInfo: `{"sub":"user-1"}`,
 			wantErr:  `no "preferred_username" claim`,
 		},
 	}
@@ -87,25 +89,18 @@ func TestCallbackUserInfo(t *testing.T) {
 			host.CacheMock.On("GetBytes", "json:"+testIssuer+"/jwks").Return(mustJSON(t, jwks{Keys: []jwk{rsaJWK(key, "k")}}), true, nil)
 
 			now := time.Now()
-			claims := map[string]any{
-				"iss": testIssuer, "aud": testClient, "nonce": testNonce, "sub": "u1",
-				"iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
-			}
-			for k, v := range tt.idToken {
-				claims[k] = v
-			}
+			claims := testClaims(func(c map[string]any) {
+				c["iat"], c["exp"] = now.Unix(), now.Add(time.Hour).Unix()
+				maps.Copy(c, tt.idToken)
+			})
 			host.HTTPMock.On("Send", mock.MatchedBy(func(r host.HTTPRequest) bool { return r.URL == testIssuer+"/token" })).
 				Return(&host.HTTPResponse{StatusCode: 200, Body: mustJSON(t, map[string]any{
 					"id_token": signRSA(t, key, "k", claims), "access_token": "access-123",
 				})}, nil)
-			status := tt.status
-			if status == 0 {
-				status = 200
-			}
 			// Only a request with the access token, and no redirects, gets an answer
 			host.HTTPMock.On("Send", mock.MatchedBy(func(r host.HTTPRequest) bool {
 				return r.Method == "GET" && r.URL == userInfoURL && r.NoFollowRedirects && r.Headers["Authorization"] == "Bearer access-123"
-			})).Return(&host.HTTPResponse{StatusCode: status, Body: []byte(tt.userInfo)}, nil)
+			})).Return(&host.HTTPResponse{StatusCode: cmp.Or(tt.status, 200), Body: []byte(tt.userInfo)}, nil)
 
 			got, err := (&oidcLogin{}).Callback(auth.AuthCallbackRequest{
 				LoginID: "idp", CallbackURL: "https://nd.example.com/callback", Query: map[string]string{"code": "c"},
@@ -120,7 +115,7 @@ func TestCallbackUserInfo(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			tt.want.Subject = testIssuer + "|u1"
+			tt.want.Subject = testIssuer + "|user-1"
 			if got != tt.want {
 				t.Fatalf("got %+v, want %+v", got, tt.want)
 			}

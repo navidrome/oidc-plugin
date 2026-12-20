@@ -35,12 +35,9 @@ func TestGetDiscoveryEndpointSchemes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			resetHostMocks(t)
-			doc := map[string]string{
-				"issuer": tt.issuer, "authorization_endpoint": tt.auth + "/auth",
-				"token_endpoint": tt.token + "/token", "jwks_uri": tt.jwks + "/jwks",
-			}
-			if tt.userInfo != "" {
-				doc["userinfo_endpoint"] = tt.userInfo + "/userinfo"
+			doc := discovery{
+				Issuer: tt.issuer, AuthorizationEndpoint: tt.auth + "/auth", TokenEndpoint: tt.token + "/token",
+				JWKSURI: tt.jwks + "/jwks", UserInfoEndpoint: tt.userInfo,
 			}
 			host.CacheMock.On("GetBytes", mock.Anything).Return(mustJSON(t, doc), true, nil)
 			if _, err := getDiscovery(tt.issuer); (err != nil) != tt.wantErr {
