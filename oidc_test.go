@@ -21,20 +21,27 @@ func TestAllowedAlgs(t *testing.T) {
 func TestGetDiscoveryEndpointSchemes(t *testing.T) {
 	const secure, plain = "https://idp.example.com", "http://idp.example.com"
 	tests := []struct {
-		name                      string
-		issuer, auth, token, jwks string
-		wantErr                   bool
+		name                                string
+		issuer, auth, token, jwks, userInfo string
+		wantErr                             bool
 	}{
 		{name: "all HTTPS", issuer: secure, auth: secure, token: secure, jwks: secure},
 		{name: "HTTP issuer", issuer: plain, auth: plain, token: plain, jwks: plain},
 		{name: "HTTP authorization endpoint", issuer: secure, auth: plain, token: secure, jwks: secure, wantErr: true},
 		{name: "HTTP token endpoint", issuer: secure, auth: secure, token: plain, jwks: secure, wantErr: true},
 		{name: "HTTP JWKS", issuer: secure, auth: secure, token: secure, jwks: plain, wantErr: true},
+		{name: "HTTP userinfo endpoint", issuer: secure, auth: secure, token: secure, jwks: secure, userInfo: plain, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			resetHostMocks(t)
-			doc := discovery{Issuer: tt.issuer, AuthorizationEndpoint: tt.auth + "/auth", TokenEndpoint: tt.token + "/token", JWKSURI: tt.jwks + "/jwks"}
+			doc := map[string]string{
+				"issuer": tt.issuer, "authorization_endpoint": tt.auth + "/auth",
+				"token_endpoint": tt.token + "/token", "jwks_uri": tt.jwks + "/jwks",
+			}
+			if tt.userInfo != "" {
+				doc["userinfo_endpoint"] = tt.userInfo + "/userinfo"
+			}
 			host.CacheMock.On("GetBytes", mock.Anything).Return(mustJSON(t, doc), true, nil)
 			if _, err := getDiscovery(tt.issuer); (err != nil) != tt.wantErr {
 				t.Fatalf("error = %v, want error: %v", err, tt.wantErr)

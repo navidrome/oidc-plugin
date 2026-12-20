@@ -27,6 +27,7 @@ type discovery struct {
 	AuthorizationEndpoint string   `json:"authorization_endpoint"`
 	TokenEndpoint         string   `json:"token_endpoint"`
 	JWKSURI               string   `json:"jwks_uri"`
+	UserInfoEndpoint      string   `json:"userinfo_endpoint"` // optional
 	SigningAlgs           []string `json:"id_token_signing_alg_values_supported"`
 	TokenAuthMethods      []string `json:"token_endpoint_auth_methods_supported"`
 }
@@ -42,10 +43,10 @@ func getDiscovery(issuer string) (discovery, error) {
 	if d.AuthorizationEndpoint == "" || d.TokenEndpoint == "" || d.JWKSURI == "" {
 		return d, errors.New("discovery document is missing endpoints")
 	}
-	// The client secret and the code must not leave over plain HTTP, unless the admin chose an HTTP issuer.
+	// The client secret, the code and the access token must not leave over plain HTTP, unless the admin chose an HTTP issuer.
 	if strings.HasPrefix(issuer, "https://") {
-		for _, endpoint := range []string{d.AuthorizationEndpoint, d.TokenEndpoint, d.JWKSURI} {
-			if !strings.HasPrefix(endpoint, "https://") {
+		for _, endpoint := range []string{d.AuthorizationEndpoint, d.TokenEndpoint, d.JWKSURI, d.UserInfoEndpoint} {
+			if endpoint != "" && !strings.HasPrefix(endpoint, "https://") {
 				return d, fmt.Errorf("endpoint %q of an HTTPS issuer is not HTTPS", endpoint)
 			}
 		}
@@ -157,7 +158,13 @@ func authURL(d discovery, p idp, redirectURI, state, nonce, verifier string) (st
 	return u.String(), nil
 }
 
-func exchangeCode(d discovery, p idp, code, redirectURI, verifier string) (string, error) {
+// tokens is the part of the token response this plugin uses.
+type tokens struct {
+	IDToken     string `json:"id_token"`
+	AccessToken string `json:"access_token"`
+}
+
+func exchangeCode(d discovery, p idp, code, redirectURI, verifier string) (tokens, error) {
 	form := url.Values{
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
@@ -181,18 +188,41 @@ func exchangeCode(d discovery, p idp, code, redirectURI, verifier string) (strin
 		Method: "POST", URL: d.TokenEndpoint, Headers: headers, Body: []byte(form.Encode()), NoFollowRedirects: true,
 	})
 	if err != nil {
-		return "", fmt.Errorf("token request: %w", err)
+		return tokens{}, fmt.Errorf("token request: %w", err)
 	}
 	var tok struct {
-		IDToken          string `json:"id_token"`
+		tokens
 		Error            string `json:"error"`
 		ErrorDescription string `json:"error_description"`
 	}
 	_ = json.Unmarshal(resp.Body, &tok)
 	if resp.StatusCode != statusOK || tok.IDToken == "" {
-		return "", fmt.Errorf("token request: status %d: %s %s", resp.StatusCode, tok.Error, tok.ErrorDescription)
+		return tokens{}, fmt.Errorf("token request: status %d: %s %s", resp.StatusCode, tok.Error, tok.ErrorDescription)
 	}
-	return tok.IDToken, nil
+	return tok.tokens, nil
+}
+
+// fetchUserInfo returns the claims of the userinfo endpoint, which must be about sub, the subject of the ID token.
+func fetchUserInfo(endpoint, accessToken, sub string) (map[string]any, error) {
+	// A redirect could send the access token somewhere else
+	resp, err := host.HTTPSend(host.HTTPRequest{
+		Method: "GET", URL: endpoint, NoFollowRedirects: true,
+		Headers: map[string]string{"Accept": "application/json", "Authorization": "Bearer " + accessToken},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("userinfo: %w", err)
+	}
+	if resp.StatusCode != statusOK {
+		return nil, fmt.Errorf("userinfo: status %d", resp.StatusCode)
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(resp.Body, &claims); err != nil {
+		return nil, fmt.Errorf("userinfo: %w", err)
+	}
+	if got, _ := claims["sub"].(string); got != sub {
+		return nil, fmt.Errorf("userinfo subject %q does not match the ID token subject %q", got, sub)
+	}
+	return claims, nil
 }
 
 func randomString() string {

@@ -20,6 +20,9 @@ Authentik, Authelia, Dex, Google...). It uses the
   `kid`, or the only key when the token has none), `iss`, `aud` and `azp`, `exp` and `iat` (2 minutes of clock skew), and
   the `nonce`. Algorithms come from the discovery document, limited to RS256 and ES256, so `none` and `HS256` tokens are
   refused.
+- Reads the user's claims from the userinfo endpoint on every login, when the provider has one. They win over the same
+  claims in the ID token. The login fails if the request fails, if the answer isn't plain JSON (signed or encrypted
+  userinfo isn't supported), or if its `sub` isn't the one in the ID token.
 - Tells Navidrome who the user is: the subject is `iss|sub`, so a renamed user still logs into the same account.
 - Refuses a provider with an `https` issuer and an `http` endpoint, as the client secret would go out in plain text. For
   the same reason, it doesn't follow redirects, with one exception: the discovery document may redirect once, from
@@ -39,7 +42,7 @@ Configure it in Navidrome under Plugins → OIDC Login. `idps` is a list; each e
 | `clientId`       | yes      |                        | Client ID registered at the provider                                           |
 | `clientSecret`   | no       |                        | Client secret; leave empty for a public client                                 |
 | `scopes`         | no       | `openid profile email` | Scopes to request                                                              |
-| `usernameClaim`  | no       | `preferred_username`   | ID token claim used as the Navidrome username. The login fails if it's missing |
+| `usernameClaim`  | no       | `preferred_username`   | Claim used as the Navidrome username. The login fails if it's missing          |
 
 ```json
 {

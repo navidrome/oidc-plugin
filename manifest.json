@@ -52,7 +52,7 @@
               "usernameClaim": {
                 "type": "string",
                 "title": "Username Claim",
-                "description": "ID token claim used as the Navidrome username",
+                "description": "Claim used as the Navidrome username, from the userinfo endpoint or the ID token",
                 "default": "preferred_username"
               }
             },
@@ -138,7 +138,7 @@
       "reason": "Log in the users assigned to this plugin"
     },
     "http": {
-      "reason": "Call the configured identity providers (discovery, token and JWKS endpoints), which may run on the local network",
+      "reason": "Call the configured identity providers (discovery, token, JWKS and userinfo endpoints), which may run on the local network",
       "requiredHosts": [
         "*"
       ]

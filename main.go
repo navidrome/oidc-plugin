@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/navidrome/navidrome/plugins/pdk/go/auth"
@@ -111,22 +112,31 @@ func (o *oidcLogin) Callback(req auth.AuthCallbackRequest) (auth.AuthCallbackRes
 	if err != nil {
 		return auth.AuthCallbackResponse{}, err
 	}
-	rawToken, err := exchangeCode(d, p, code, req.CallbackURL, k.Verifier)
+	tok, err := exchangeCode(d, p, code, req.CallbackURL, k.Verifier)
 	if err != nil {
 		return auth.AuthCallbackResponse{}, err
 	}
-	claims, err := verifyWithJWKS(d.JWKSURI, rawToken, tokenCheck{
+	claims, err := verifyWithJWKS(d.JWKSURI, tok.IDToken, tokenCheck{
 		Issuer: p.Issuer, ClientID: p.ClientID, Nonce: k.Nonce, Algs: d.allowedAlgs(), Now: time.Now(),
 	})
 	if err != nil {
 		return auth.AuthCallbackResponse{}, err
 	}
 
+	sub, _ := claims["sub"].(string)
+	// Many providers only send the profile and email claims from here, not in the ID token
+	if d.UserInfoEndpoint != "" {
+		userInfo, err := fetchUserInfo(d.UserInfoEndpoint, tok.AccessToken, sub)
+		if err != nil {
+			return auth.AuthCallbackResponse{}, err
+		}
+		maps.Copy(claims, userInfo)
+	}
+
 	username, _ := claims[p.UsernameClaim].(string)
 	if username == "" {
-		return auth.AuthCallbackResponse{}, fmt.Errorf("ID token has no %q claim", p.UsernameClaim)
+		return auth.AuthCallbackResponse{}, fmt.Errorf("identity provider sent no %q claim", p.UsernameClaim)
 	}
-	sub, _ := claims["sub"].(string)
 	name, _ := claims["name"].(string)
 	email, _ := claims["email"].(string)
 	return auth.AuthCallbackResponse{Subject: p.Issuer + "|" + sub, Username: username, Name: name, Email: email}, nil
