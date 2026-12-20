@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/navidrome/navidrome/refs/heads/master/plugins/manifest-schema.json",
   "name": "OIDC Login",
   "author": "Navidrome Team",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Sign in to Navidrome with OpenID Connect identity providers (Keycloak, Authentik, Dex, Google...)",
   "website": "https://github.com/navidrome/oidc-plugin",
   "config": {
