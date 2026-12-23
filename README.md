@@ -5,7 +5,7 @@
 [![Build](https://github.com/navidrome/oidc-plugin/actions/workflows/build.yml/badge.svg)](https://github.com/navidrome/oidc-plugin/actions/workflows/build.yml)
 [![Latest](https://img.shields.io/github/v/release/navidrome/oidc-plugin)](https://github.com/navidrome/oidc-plugin/releases/latest/download/oidc-login.ndp)
 
-**Attention: This plugin requires a Navidrome release newer than 0.65.0.**
+**Attention: This plugin requires Navidrome 0.66.0 or later.**
 
 Adds a "Sign in with X" button to the Navidrome login page for each configured OpenID Connect provider (Keycloak,
 Authentik, Authelia, Dex, Google...). It uses the
@@ -85,6 +85,12 @@ Navidrome builds it from the request, or from `BaseURL` when set, including any 
      the Navidrome account with that name.
    - **Create new users** creates a user, who is never an admin. It needs the plugin allowed for **all users**.
 
+Two Navidrome options, set in its configuration file or environment, also change plugin logins:
+
+- `HidePasswordLogin = true` hides the password form on the login page. Open `/app/#/login?password` to show it again,
+  for example when the provider is down. It only changes the page: Navidrome still accepts passwords.
+- `AutoCreateUsers = false` stops every plugin from creating users, even with **Create new users** on.
+
 The `http` permission uses `"requiredHosts": ["*"]`, as the provider address comes from the configuration and may be
 on the local network.
 
@@ -93,8 +99,7 @@ on the local network.
 [Dex](https://dexidp.io) is a small OpenID Connect provider. This example runs it next to Navidrome, with one user, to
 try the plugin on your own machine.
 
-The files are in this folder: [docker-compose.yml](docker-compose.yml) and [dex.yaml](dex.yaml). While v0.65.0 is the
-latest release, change the image in `docker-compose.yml` to `deluan/navidrome:develop`.
+The files are in this folder: [docker-compose.yml](docker-compose.yml) and [dex.yaml](dex.yaml).
 
 1. Clone this repository, and build the plugin in its root folder (see [Building](#building)). The compose file mounts
    it from there:
